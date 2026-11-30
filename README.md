@@ -42,3 +42,42 @@ python hybrid_search.py --method rrf     # reciprocal rank fusion (k=60)
 - **RRF:** `1/(k + rank_bm25) + 1/(k + rank_semantic)`.
 
 Output goes to `results/hybrid_{dev,test}.txt` and `results/hybrid_rrf_{dev,test}.txt` in the same format as the other results.
+
+## NDCG Evaluation
+
+`ndcg.py` calculates Normalized Discounted Cumulative Gain (NDCG) at
+5, 10, and 20 to measure how highly relevant questions are ranked.
+
+Run the BM25 evaluation:
+
+```bash
+python3 ndcg.py results/bm25_dev.txt results/bm25_test.txt
+```
+
+To evaluate at a specific cutoff:
+
+```bash
+python3 ndcg.py results/bm25_dev.txt results/bm25_test.txt --k 10
+```
+
+### Evaluation Method
+
+- Relevance is binary: candidates listed in `similar_ids` receive 1; others receive 0.
+- Candidates are sorted by descending score, preserving file order for ties.
+- DCG discounts relevance by `log2(rank + 1)`, using ranks starting at 1.
+- NDCG divides DCG by the ideal DCG, where relevant candidates appear first.
+- Queries with no relevant candidates are skipped.
+- Results are averaged over 189 development queries and 186 test queries.
+
+### BM25 Results
+
+| Metric | Development | Test |
+|---|---:|---:|
+| NDCG@5 | 0.506723 | 0.540961 |
+| NDCG@10 | 0.554330 | 0.613038 |
+| NDCG@20 | 0.700360 | 0.726119 |
+
+Scores range from 0 to 1, with higher scores indicating better rankings.
+
+The same script can evaluate semantic and hybrid results by passing
+their ranking file paths.
