@@ -158,3 +158,87 @@ per query, rather than retrieval across the entire corpus. Relevance
 labels identify similar questions, not accepted answers. The findings
 therefore apply to this candidate reranking task and do not establish
 which method performs best for full-corpus forum search.
+
+## Precision@k Evaluation
+
+`precision.py` calculates Precision@k at cutoffs of 1, 5, and 10.
+Precision@k is the fraction of the top k ranked candidates that are
+relevant. P@1 and P@5 are the standard metrics for AskUbuntu, so these
+numbers can be compared with published results.
+
+### Usage
+
+Evaluate the BM25 baseline:
+
+```bash
+python3 precision.py results/bm25_dev.txt results/bm25_test.txt
+```
+
+Evaluate all four methods:
+
+```bash
+python3 precision.py \
+  results/bm25_dev.txt results/bm25_test.txt \
+  results/semantic_dev.txt results/semantic_test.txt \
+  results/hybrid_dev.txt results/hybrid_test.txt \
+  results/hybrid_rrf_dev.txt results/hybrid_rrf_test.txt
+```
+
+Evaluate at specific cutoffs (k must be between 1 and 20):
+
+```bash
+python3 precision.py results/bm25_dev.txt results/bm25_test.txt --k 1 5
+```
+
+### Implementation
+
+`precision.py` is standalone and uses only Python's standard library.
+Its file parsing, validation, and tie handling match `ndcg.py`, so
+both metrics are averaged over the same queries (11 dev and 14 test
+queries with no relevant candidates are skipped). For each query, it counts the
+relevant candidates in the top k and divides by k. Scores are averaged
+equally across evaluated queries.
+
+Every query has exactly 20 candidates, so k values above 20 are
+rejected rather than silently dividing by fewer than k.
+
+### Validation
+
+The scoring function was checked with three simple rankings:
+
+- One relevant question at rank 1 produces P@1 = 1.0.
+- One relevant question at rank 2 produces P@1 = 0.0.
+- One relevant question at rank 1 produces P@2 = 0.5.
+
+```bash
+python3 -c 'from precision import precision_at_k as p; print(p(["a","b"],{"a"},1), p(["b","a"],{"a"},1), p(["a","b"],{"a"},2))'
+```
+
+All relevant questions are among the 20 candidates, so P@20 must be
+the same for every method on a given split. Running with `--k 20`
+confirms this: P@20 is 0.311376 on dev and 0.289785 on test for all
+four methods.
+
+### Results
+
+| Method | Dev P@1 | Dev P@5 | Dev P@10 | Test P@1 | Test P@5 | Test P@10 |
+|---|---:|---:|---:|---:|---:|---:|
+| BM25 | 0.518519 | 0.421164 | 0.359259 | 0.537634 | 0.424731 | 0.360753 |
+| Semantic | 0.693122 | 0.552381 | 0.443386 | 0.731183 | 0.537634 | 0.431183 |
+| Weighted hybrid | 0.693122 | 0.552381 | 0.443386 | 0.731183 | 0.537634 | 0.431183 |
+| RRF hybrid | 0.603175 | 0.507937 | 0.421164 | 0.693548 | 0.505376 | 0.413441 |
+
+### Analysis
+
+Precision@k gives the same ordering as NDCG: semantic search (and
+weighted hybrid, which equals it at alpha = 0.0) is best at every
+cutoff on both splits, RRF hybrid is second, and BM25 is last. The
+gap is largest at P@1, where semantic search ranks a relevant
+question first for about 69% of dev queries and 73% of test queries,
+compared with about 52% and 54% for BM25.
+
+Unlike NDCG, Precision@k is not normalized by the number of relevant
+questions. A query with only two relevant questions can score at most
+0.2 at P@10. This is why precision falls as k grows for every method,
+and why P@1 and P@5 are more useful than larger cutoffs for comparing
+methods.
