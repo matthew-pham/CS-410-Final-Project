@@ -242,3 +242,116 @@ questions. A query with only two relevant questions can score at most
 0.2 at P@10. This is why precision falls as k grows for every method,
 and why P@1 and P@5 are more useful than larger cutoffs for comparing
 methods.
+
+
+## MRR Evaluation
+
+`mrr.py` calculates Mean Reciprocal Rank (MRR@K) at cutoffs of 5, 10,
+and 15. MRR measures how highly relevant questions are ranked, with
+higher scores indicating that relevant candidates appear closer to the
+top.
+
+### Usage
+
+Evaluate the BM25 Search method baseline:
+
+```bash
+python3 mrr.py results/bm25_dev.txt results/bm25_test.txt
+```
+
+Evaluate all the four search methods:
+```bash
+python3 mrr.py \
+  results/bm25_dev.txt results/bm25_test.txt \
+  results/semantic_dev.txt results/semantic_test.txt \
+  results/hybrid_dev.txt results/hybrid_test.txt \
+  results/hybrid_rrf_dev.txt results/hybrid_rrf_test.txt
+```
+
+Evaluate at specific cutoffs:
+```bash
+python3 mrr.py results/bm25_dev.txt results/bm25_test.txt --k 5 10 15
+```
+
+
+### Implementation
+
+`mrr.py` measures the average reciprocal rank of the earliest relevant candidate
+at each cutoff. A query with no relevant candidate in the evaluated
+range contributes 0, so it is skipped.
+Data parsing and validation match `precision.py` and `ndcg.py`.
+
+Relevance is binary: candidates listed in `similar_ids` have
+a relevance value of 1, and other candidates have 0.
+
+For each query, the script:
+
+1. Sorts candidates by descending score while preserving file order for ties.
+2. Examines the top K candidates and sums the reciprocal rank `1/rank` of each each relevant candidate found, where ranks start at 1. If no relevant candidate is found it is skipped within the cutoff.
+3. We then average the reciprocal rank based on the `number of relevant candidates` to obtain the MRR@K score.
+
+Scores are averaged equally across evaluated queries. Queries with
+no relevant candidates are skipped because no reciprocal-rank score
+can be computed.
+
+Every query has exactly 20 candidates, so k values above 20 are
+rejected rather than silently dividing by fewer than k.
+
+The script checks for malformed rows, mismatched candidate and score counts, duplicate candidates, and relevant IDs missing from the candidate set.
+
+### Validation
+
+<b>Formulas</b>
+<u>Reciprocal_Rank</u>
+$$
+\mathrm{RR} = \frac{1}{r}
+$$
+<u>Mean Reciprocal Rank</u>
+$$
+\mathrm{MRR@K} = \frac{1}{N}\sum_{i=1}^{N} RR_i@K
+$$
+The scoring function was checked with three simple rankings:
+
+- One relevant question at rank 1 gives Reciprocal Rank of = 1
+- One relevant question at rank 2 gives Reciprocal Rank of = 0.5
+- One relevant question at rank 3 gives Reciprocal Rank of = 0.33
+- Three relevant question with their respective rankings 1, 2, 3  produces MRR@3 = 0.61 
+
+Run these checks with:
+
+```bash
+python3 -c 'from mrr import mrr_at_k; mrr=mrr_at_k(["a", "b", "c"], {"a","b","c"}, 3); print(f"{mrr:.2f}");'
+```
+
+
+### Results
+All methods were evaluated on the same candidate sets.
+
+| Method | Dev MRR@5 | Dev MRR@10 | Dev MRR@15 | Test MRR@5 | Test MRR@10 | Test MRR@15 |
+|---|---:|---:|---:|---:|---:|---:|
+| BM25 | 0.6413 | 0.6554 | 0.6581 | 0.6608 | 0.6785 | 0.6797 |
+| Semantic | 0.7896 | 0.7971 | 0.7980 | 0.8299 | 0.8346 | 0.8346 |
+| Weighted hybrid | 0.7896 | 0.7971 | 0.7980 | 0.8299 | 0.8346 | 0.8346 |
+| RRF hybrid | 0.7303 | 0.7365 | 0.7378 | 0.8099 | 0.8127 | 0.8131 |
+
+
+### Analysis
+
+Semantic search achieved the highest MRR on both splits and matched the
+weighted hybrid exactly at every cutoff. This indicates that weighting
+BM25 and semantic scores did not change the ordering of the highest-ranked
+relevant candidate for these result files.
+
+RRF hybrid ranked second among the enhanced methods, outperforming BM25
+but trailing semantic and weighted hybrid search. RRF improved BM25 by
+0.0890 at MRR@5 on development and 0.1491 at MRR@5 on test.
+
+MRR increased as the cutoff expanded from 5 to 10 and remained nearly
+unchanged from 10 to 15. Therefore, most additional relevant candidates
+found beyond rank 5 are already retrieved by rank 10. Test-set scores
+were consistently higher than development-set scores for all methods.
+
+
+## Conclusion
+Semantic search consistently outperformed BM25 across NDCG, Precision, and MRR, especially in ranking a relevant question first. Weighted hybrid matched semantic search because development-set tuning selected alpha = 0, while RRF improved on BM25 but did not surpass semantic search. 
+These findings apply to reranking the 20 provided candidates per query, not full-corpus retrieval.
