@@ -271,6 +271,12 @@ python3 mrr.py \
 Evaluate at specific cutoffs:
 ```bash
 python3 mrr.py results/bm25_dev.txt results/bm25_test.txt --k 5 10 15
+
+python3 mrr.py \
+  results/bm25_dev.txt results/bm25_test.txt \
+  results/semantic_dev.txt results/semantic_test.txt \
+  results/hybrid_dev.txt results/hybrid_test.txt \
+  results/hybrid_rrf_dev.txt results/hybrid_rrf_test.txt --k 5 10 15
 ```
 
 
